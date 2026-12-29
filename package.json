@@ -1,0 +1,37 @@
+{
+  "name": "@avioweave/surfaces",
+  "version": "0.1.0",
+  "description": "AvioWeave Surfaces: procedural, tileable natural ground materials for three.js: lawn, pasture, crop rows, meadow, rocks and boulders, bare earth, mud, forest floor, sand, river rocks, gravel, scree, outcrop, marsh and snow, through the seasons, with hex tiling, near / mid / far detail, height-based blending, class-map blending, seeded rock scatter and grass blades. Part of the AvioWeave family.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./bake": "./src/bake.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "node test/browser-demo.mjs",
+    "sheet": "node scripts/bake-sheet.mjs"
+  },
+  "peerDependencies": {
+    "three": ">=0.170.0"
+  },
+  "devDependencies": {
+    "three": "0.187.0"
+  },
+  "keywords": ["avioweave", "three", "threejs", "procedural", "terrain", "ground", "materials", "pbr", "hex-tiling", "grass", "rocks", "seasons", "flight-simulator"],
+  "author": "Lewis Moten",
+  "license": "MIT",
+  "homepage": "https://avioweave.github.io/surfaces/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/avioweave/surfaces.git"
+  },
+  "private": true
+}

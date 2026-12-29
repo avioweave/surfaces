@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvioWeave Surfaces demo</title>
+<meta name="description" content="Procedural, tileable natural ground materials for three.js: grass, fields, meadows with rocks and boulders, bare earth, mud, forest floor, sand, river rocks, gravel, scree, outcrops, marsh and snow, through the seasons.">
+<link rel="icon" href="brand/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32.png">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="stylesheet" href="demo.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }</script>
+</head>
+<body>
+<main>
+  <canvas id="scene" tabindex="0" aria-label="3D view of the generated ground surfaces"></canvas>
+  <p class="nogl" hidden>This browser can't draw 3D (no WebGL 2), so the surfaces can't be shown.</p>
+  <div id="labels" aria-hidden="true"></div>
+  <output id="stats" class="stats"></output>
+  <p id="help" class="help"></p>
+  <p id="busy" class="busy" hidden>Baking textures…</p>
+  <form class="bar" id="bar" onsubmit="return false">
+    <a class="home" href="https://avioweave.github.io/" title="AvioWeave: all libraries and apps"><img src="brand/avioweave-icon-rounded.svg" width="22" height="22" alt="AvioWeave"></a>
+    <strong class="title"><a href="https://github.com/avioweave/surfaces#readme" title="How to use it">AvioWeave Surfaces</a></strong>
+    <label>View <select id="view">
+      <option value="gallery">Every surface</option>
+      <option value="matrix">Every surface x season</option>
+      <option value="surface">One surface (fly)</option>
+      <option value="blend">Transitions</option>
+      <option value="patch">1 km2 blended patch (fly)</option>
+    </select></label>
+    <label data-for="surface">Surface <select id="surface"></select></label>
+    <label data-for="gallery surface blend patch">Season <select id="season"></select></label>
+    <label data-for="surface blend patch">Camera <select id="preset"><option value="close">close (walking)</option><option value="mid">mid (40 m)</option><option value="far">far (600 m)</option></select></label>
+    <label>Quality <select id="quality"><option value="low">low</option><option value="medium" selected>medium</option><option value="high">high</option></select></label>
+    <label data-for="gallery surface blend patch">Snow <input type="range" id="snow" min="0" max="1" step="0.05" value="0"></label>
+    <label class="chk" data-for="surface blend patch"><input type="checkbox" id="scatter" checked> Rocks</label>
+    <label class="chk" data-for="surface blend patch"><input type="checkbox" id="blades" checked> Grass blades</label>
+    <label class="chk" data-for="gallery surface patch"><input type="checkbox" id="litter"> Litter input</label>
+    <button type="button" id="link" title="Copy a link to this view">Link</button>
+  </form>
+</main>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
