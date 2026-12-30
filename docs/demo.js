@@ -261,6 +261,14 @@ function makePatchData() {
     const h = Math.abs(Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453) % 1;
     return uses[Math.floor(h * uses.length)];
   };
+  // row crops need the flattest ground to be plowable; hay/pasture tolerates more slope than that but still
+  // shouldn't climb a real hillside. Thresholds sit well under the forest/scree/outcrop gates above (0.2/0.45/0.75).
+  const CROP_SLOPE_MAX = 0.1, PASTURE_SLOPE_MAX = 0.22;
+  const parcelUse = (x, z, slope) => {
+    const use = parcel(x, z);
+    if (use === 'crop' && slope > CROP_SLOPE_MAX) return slope > PASTURE_SLOPE_MAX ? 'meadow' : 'pasture';
+    return use;
+  };
   const cls = new Uint8Array(res * res);
   const ts = size / res;
   for (let j = 0; j < res; j++) for (let i = 0; i < res; i++) {
@@ -281,7 +289,7 @@ function makePatchData() {
     else if (Math.hypot(x - 120, z - 140) < 32) c = CLS.lawn;
     else if (Math.abs(x - 60) < 1.8 && z > -300 && z < 180) c = CLS.dirt;                // farm track
     else if (dr < 26) c = CLS.meadow;
-    else c = CLS[parcel(x, z)];
+    else c = CLS[parcelUse(x, z, slope)];
     cls[j * res + i] = c;
   }
   const classAt = (x, z) => {
@@ -292,12 +300,44 @@ function makePatchData() {
   return patchData;
 }
 
+// Water ribbon that tracks the winding channel (riverX(z)) instead of one flat plane spanning the
+// whole patch -- avoids z-fighting with ground that rises well above the channel floor elsewhere,
+// and actually looks like a river that follows its own path.
+function buildRiverRibbon(pd, half) {
+  const margin = 4, halfWidth = 13 + margin, step = 8, sink = 0.15;
+  const positions = [], indices = [];
+  let row = 0;
+  for (let z = -half; z <= half + step; z += step) {
+    const zc = Math.min(half, z);
+    const cx = pd.riverX(zc);
+    const xl = cx - halfWidth, xr = cx + halfWidth;
+    // one level per cross-section, at the deepest point across the channel minus a margin: a flat water
+    // surface across the channel's width (like a real river), not interpolated edge-to-edge over the dip
+    const y = Math.min(pd.height(xl, zc), pd.height(cx, zc), pd.height(xr, zc)) - sink;
+    positions.push(xl, y, zc, xr, y, zc);
+    if (row > 0) {
+      const a = (row - 1) * 2, b = a + 1, c = row * 2, d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+    row++;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
 async function buildPatch() {
   const pd = makePatchData();
   const { size, res, seg } = PATCH;
   const layers = await prebake(PATCH_LAYERS.map((type) => ({ type, season: state.season })));
   const mat = createSurfaceBlend({
-    layers, quality: state.quality, snow: snowOf(), litter: litterOpt(), warp: 1.6,
+    // warp bumped from 1.6 to 5 m: at this patch's 2 m/texel class map, the old value kept the soft/irregular
+    // boundary (see setClassMap's doc comment) to a band a couple of meters wide -- fine walking through it, but
+    // from a few dozen meters up (the default fly-over altitude) that band is sub-pixel, so edges read as hard,
+    // high-contrast lines instead of the intended soft wobble. A wider warp keeps the wobble visible at altitude.
+    layers, quality: state.quality, snow: snowOf(), litter: litterOpt(), warp: 6,
     classTexture: classTextureFromIndices(pd.cls, res, res), classMap: CLASS_LAYER, bounds: pd.bounds, fallbackLayer: 0,
   });
   mat.setRowAngle(0.5);
@@ -314,8 +354,7 @@ async function buildPatch() {
   const ring = new THREE.Mesh(plane(16000, 16000), new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(avg[0] + (0.8 - avg[0]) * sn, avg[1] + (0.83 - avg[1]) * sn, avg[2] + (0.88 - avg[2]) * sn) }));
   ring.position.y = -0.6;
   group.add(ring);
-  const water = new THREE.Mesh(plane(size, size), new THREE.MeshStandardMaterial({ color: 0x2c4a52, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.85 }));
-  water.position.y = -0.25;
+  const water = new THREE.Mesh(buildRiverRibbon(pd, size / 2), new THREE.MeshStandardMaterial({ color: 0x2c4a52, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
   group.add(water);
   const rocks = [];
   if (state.scatter) {
@@ -327,10 +366,19 @@ async function buildPatch() {
   rocks.forEach((r) => { r.mesh.castShadow = true; group.add(r.mesh); });
   let grass = null;
   if (state.blades && qualitySettings(state.quality).blades.enabled) {
-    const grassy = [CLS.pasture, CLS.meadow, CLS.meadowRocks, CLS.boulders, CLS.lawn];
-    grass = createGrassBlades({ type: 'pasture', season: state.season === 'snow' ? 'winter' : state.season, quality: state.quality, ground: pd.height,
-      mask: (x, z) => (grassy.includes(pd.classAt(x, z)) ? 1 : 0), seed: 3, snow: snowOf() });
-    group.add(grass.mesh);
+    const pastureLike = [CLS.pasture, CLS.meadow, CLS.meadowRocks, CLS.boulders];
+    const grassSeason = state.season === 'snow' ? 'winter' : state.season;
+    const pastureGrass = createGrassBlades({ type: 'pasture', season: grassSeason, quality: state.quality, ground: pd.height,
+      mask: (x, z) => (pastureLike.includes(pd.classAt(x, z)) ? 1 : 0), seed: 3, snow: snowOf() });
+    const lawnGrass = createGrassBlades({ type: 'lawn', season: grassSeason, quality: state.quality, ground: pd.height,
+      mask: (x, z) => (pd.classAt(x, z) === CLS.lawn ? 1 : 0), seed: 4, snow: snowOf() });
+    group.add(pastureGrass.mesh, lawnGrass.mesh);
+    grass = { mesh: { get visible() { return pastureGrass.mesh.visible || lawnGrass.mesh.visible; } },
+      get stats() { return { blades: pastureGrass.stats.blades + lawnGrass.stats.blades }; },
+      update: (cam, dt) => { pastureGrass.update(cam, dt); lawnGrass.update(cam, dt); },
+      setSeason: (s) => { pastureGrass.setSeason(s); lawnGrass.setSeason(s); },
+      setSnow: (v) => { pastureGrass.setSnow(v); lawnGrass.setSnow(v); },
+      dispose: () => { pastureGrass.dispose(); lawnGrass.dispose(); } };
   }
   orbit.enabled = false;
   return { group, materials: [mat, water.material, ring.material], rocks, grass, ground: pd.height, fly: true, patch: true };
@@ -370,7 +418,21 @@ canvas.addEventListener('pointermove', (e) => {
   applyFly();
 });
 canvas.addEventListener('pointerup', () => { fly.drag = null; });
-canvas.addEventListener('wheel', (e) => { if (world?.fly) { fly.speed = Math.max(0.5, Math.min(2000, fly.speed * (e.deltaY > 0 ? 0.85 : 1.18))); e.preventDefault(); } }, { passive: false });
+// wheel: dolly the camera forward/backward along its view direction (real zoom); Shift+wheel still
+// adjusts fly move speed, since that control needs to live somewhere.
+canvas.addEventListener('wheel', (e) => {
+  if (!world?.fly) return;
+  if (e.shiftKey) {
+    fly.speed = Math.max(0.5, Math.min(2000, fly.speed * (e.deltaY > 0 ? 0.85 : 1.18)));
+  } else {
+    const f = new THREE.Vector3(-Math.sin(fly.yaw), -Math.sin(fly.pitch), -Math.cos(fly.yaw) * Math.cos(fly.pitch)).normalize();
+    const dist = fly.speed * 0.12 * (e.deltaY > 0 ? -1 : 1);
+    camera.position.addScaledVector(f, dist);
+    const g = world.ground(camera.position.x, camera.position.z) + 0.4;
+    if (camera.position.y < g) camera.position.y = g;
+  }
+  e.preventDefault();
+}, { passive: false });
 window.addEventListener('keydown', (e) => { if (e.target.tagName !== 'SELECT' && e.target.tagName !== 'INPUT') fly.keys.add(e.key.toLowerCase()); });
 window.addEventListener('keyup', (e) => fly.keys.delete(e.key.toLowerCase()));
 function stepFly(dt) {
@@ -403,7 +465,7 @@ async function rebuild() {
   scene.add(world.group);
   if (world.fly) look(state.preset);
   for (const l of $('bar').querySelectorAll('label[data-for]')) l.hidden = !l.dataset.for.split(' ').includes(state.view);
-  $('help').textContent = world.fly ? 'Drag to look, W A S D to move, Q / E down / up, Shift faster, wheel = speed.' : 'Drag to orbit, wheel to zoom.';
+  $('help').textContent = world.fly ? 'Drag to look, W A S D to move, Q / E down / up, Shift faster, wheel to zoom, Shift+wheel = speed.' : 'Drag to orbit, wheel to zoom.';
   $('busy').hidden = true;
   writeHash();
   renderLabels(true);

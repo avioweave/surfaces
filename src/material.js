@@ -189,8 +189,15 @@ float sAO_ = 1.0;
   int cid[8]; float cw[8]; int nc = 0;
   for (int k = 0; k < 8; k++) { cid[k] = 0; cw[k] = 0.0; }
   vec2 wp = sWorld.xz;
-  if (sWMode > 0 && sWarp > 0.0) wp += (vec2(awNoise(wp / (sWarp * 3.0)), awNoise(wp / (sWarp * 3.0) + 31.7)) - 0.5) * sWarp * 2.0
-    + (vec2(awNoise(wp / sWarp + 7.3), awNoise(wp / sWarp + 19.1)) - 0.5) * sWarp;
+  if (sWMode > 0 && sWarp > 0.0) {
+    // two octaves whose wavelength scales with sWarp (coarse wobble), plus two fixed-wavelength octaves
+    // (~3 m, ~1.1 m) so turning sWarp up roughens edges locally instead of just coherently sliding the
+    // whole boundary sideways -- a boundary needs irregularity at a few metres, not just displacement.
+    wp += (vec2(awNoise(wp / (sWarp * 3.0)), awNoise(wp / (sWarp * 3.0) + 31.7)) - 0.5) * sWarp * 2.0
+      + (vec2(awNoise(wp / sWarp + 7.3), awNoise(wp / sWarp + 19.1)) - 0.5) * sWarp
+      + (vec2(awNoise(wp / 3.0 + 41.0), awNoise(wp / 3.0 + 53.0)) - 0.5) * min(sWarp, 3.0)
+      + (vec2(awNoise(wp / 1.1 + 61.0), awNoise(wp / 1.1 + 73.0)) - 0.5) * min(sWarp, 1.2);
+  }
   vec2 wuv = (wp - sBounds.xy) / (sBounds.zw - sBounds.xy);
   if (sWMode == 0) {
     for (int k = 0; k < 4; k++) if (k < sLayerCount) { cid[nc] = k; cw[nc] = sConst[k]; nc++; }
