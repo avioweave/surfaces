@@ -2,6 +2,9 @@
 
 # AvioWeave Surfaces
 
+<img src="icon.svg" width="72" height="72" alt="icon" align="right">
+
+
 Procedural, tileable natural ground for three.js: mowed lawn, pasture, corn rows, meadow, meadow with rocks, fields
 with boulders, plowed soil, dry dirt, mud, forest floor (leaf litter or pine needles), sand, river rocks, gravel,
 scree, rocky outcrop, marsh and snow, each through a Virginia year (spring green-up, summer, fall, dormant winter,
