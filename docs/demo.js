@@ -304,16 +304,20 @@ function makePatchData() {
 // whole patch -- avoids z-fighting with ground that rises well above the channel floor elsewhere,
 // and actually looks like a river that follows its own path.
 function buildRiverRibbon(pd, half) {
-  const margin = 4, halfWidth = 13 + margin, step = 8, sink = 0.15;
+  const margin = 4, halfWidth = 13 + margin, step = 8, sink = 0.15, fillHalf = 9;
   const positions = [], indices = [];
   let row = 0;
   for (let z = -half; z <= half + step; z += step) {
     const zc = Math.min(half, z);
     const cx = pd.riverX(zc);
     const xl = cx - halfWidth, xr = cx + halfWidth;
-    // one level per cross-section, at the deepest point across the channel minus a margin: a flat water
-    // surface across the channel's width (like a real river), not interpolated edge-to-edge over the dip
-    const y = Math.min(pd.height(xl, zc), pd.height(cx, zc), pd.height(xr, zc)) - sink;
+    // The channel bed is a V/parabola (deepest at the centerline), so a plane level sampled at the
+    // centerline sits only a hair above the single lowest point -- the water then barely clears the
+    // channel floor and is effectively invisible except right on that ridge line. Sample the two banks
+    // of the navigable width instead (excluding the centerline) so the surface sits above the bulk of
+    // the bed and genuinely floods it, while staying low enough that it's still hidden under the real
+    // banks further out (mesh extends past fillHalf to halfWidth so that meeting edge is natural).
+    const y = Math.min(pd.height(cx - fillHalf, zc), pd.height(cx + fillHalf, zc)) - sink;
     positions.push(xl, y, zc, xr, y, zc);
     if (row > 0) {
       const a = (row - 1) * 2, b = a + 1, c = row * 2, d = c + 1;
